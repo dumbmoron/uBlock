@@ -81,15 +81,18 @@ const CONTENTSCRIPT_DICT_MAX_HIGH = CONTENTSCRIPT_DICT_MAX_LOW +
 const contentScriptDict = new Map();
 let getContentScripts;
 
-function registerContentScript(url) {
+function registerContentScript(url, topHostname) {
     const hostname = hostnameFromURI(url);
     if ( hostname === '' ) { return; }
-    const entry = contentScriptDict.get(hostname) ??
+    const key = topHostname !== undefined
+        ? `${topHostname}>>${hostname}`
+        : hostname;
+    const entry = contentScriptDict.get(key) ??
         { t: Date.now() };
     if ( entry.code !== undefined ) { return entry; }
-    const result = getContentScripts(url);
+    const result = getContentScripts(url, { topHostname });
     entry.code = uBO_assembleIsolatedCode(result) ?? null;
-    contentScriptDict.set(hostname, entry);
+    contentScriptDict.set(key, entry);
     return entry;
 }
 
@@ -103,8 +106,12 @@ function onCommitted(details) {
     if ( frameManager.isHTTP(url) === false ) { return; }
     const hostname = hostnameFromURI(url);
     if ( hostname === '' ) { return; }
-    const entry = contentScriptDict.get(hostname) ??
-        registerContentScript(url);
+    // Ancestor-based scriptlets only need to be packaged for the hostname
+    // of the top document, if known
+    const topHostname = frameId === 0
+        ? ''
+        : hostnameFromURI(frameManager.getTopURL(tabId) ?? '') || undefined;
+    const entry = registerContentScript(url, topHostname);
     if ( Boolean(entry?.code) === false ) { return; }
     webext.tabs.executeScript(tabId, {
         frameId,

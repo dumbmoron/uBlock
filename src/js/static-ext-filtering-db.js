@@ -50,6 +50,19 @@ const hostnamesFromHostname = hostname => {
     return hns;
 };
 
+const entitiesFromHostnames = hns => {
+    const ens = [];
+    for ( let hn of hns ) {
+        for (;;) {
+            const pos = hn.lastIndexOf('.');
+            if ( pos === -1 ) { break; }
+            hn = hn.slice(0, pos);
+            ens.push(`${hn}.*`);
+        }
+    }
+    return ens;
+};
+
 const extractSubTargets = target => {
     const isRegex = target.charCodeAt(0) === 0x2F /* / */;
     if ( isRegex === false ) {
@@ -197,7 +210,10 @@ export class StaticExtFilteringHostnameDB {
         }
     }
 
-    retrieveOne(hostname, domain) {
+    // When `topHostname` is provided, only the ancestor-based targets which
+    // can match `topHostname` are retrieved; an empty `topHostname` means
+    // the document is the top one.
+    retrieveOne(hostname, domain, topHostname) {
         const out = new Map();
         const processList = (hn, iList, out) => {
             if ( iList === undefined ) { return; }
@@ -252,6 +268,15 @@ export class StaticExtFilteringHostnameDB {
                 if ( this.#matcherHostnameTest(matcher, hns) === false ) { continue; }
                 processList(target, matcher.iList, out);
             }
+        }
+        if ( topHostname !== undefined ) {
+            if ( topHostname === '' ) { return out; }
+            const hns = hostnamesFromHostname(topHostname);
+            for ( const hn of [ ...hns, ...entitiesFromHostnames(hns) ] ) {
+                const ancestor = `${hn}>>`;
+                processList(ancestor, this.#hostnameToStringListMap.get(ancestor), out);
+            }
+            return out;
         }
         if ( this.#ancestorSlots === undefined ) {
             this.#ancestorSlots = [];

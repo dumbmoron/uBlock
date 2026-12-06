@@ -177,7 +177,7 @@ export class ScriptletFilteringEngineEx extends ScriptletFilteringEngine {
     getContentScripts(url, options = {}) {
         const hostname = hostnameFromURI(url);
         const domain = domainFromHostname(hostname);
-        const map = this.scriptletDB.retrieveOne(hostname, domain);
+        const map = this.scriptletDB.retrieveOne(hostname, domain, options.topHostname);
         makeScriptlets.resetFramework();
         for ( const [ rawargs, details ] of map ) {
             details.args = JSON.parse(rawargs);
