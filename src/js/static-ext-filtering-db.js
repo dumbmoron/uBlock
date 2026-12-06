@@ -37,6 +37,19 @@ const naivePathnameFromURL = url => {
     return url.slice(pathPos);
 };
 
+// Same hostnames as those tested by the scriptlet framework at injection time,
+// see `scriptletGlobals.origins` in scriptlet-begin.template.js
+const hostnamesFromHostname = hostname => {
+    const hns = [ hostname ];
+    for ( let pos = 0; ; ) {
+        pos = hostname.indexOf('.', pos) + 1;
+        if ( pos === 0 ) { break; }
+        hns.push(hostname.slice(pos));
+    }
+    hns.push('*');
+    return hns;
+};
+
 const extractSubTargets = target => {
     const isRegex = target.charCodeAt(0) === 0x2F /* / */;
     if ( isRegex === false ) {
@@ -232,8 +245,13 @@ export class StaticExtFilteringHostnameDB {
         if ( this.#hostnameToStringListMap.has('') ) {
             processList('*', this.#hostnameToStringListMap.get(''), out);
         }
-        for ( const [ hn, iSlot ] of this.#matcherMap ) {
-            processList(hn, this.#matcherSlots[iSlot].iList, out);
+        if ( this.#matcherMap.size !== 0 ) {
+            const hns = hostnamesFromHostname(hostname);
+            for ( const [ target, iSlot ] of this.#matcherMap ) {
+                const matcher = this.#matcherSlots[iSlot];
+                if ( this.#matcherHostnameTest(matcher, hns) === false ) { continue; }
+                processList(target, matcher.iList, out);
+            }
         }
         if ( this.#ancestorSlots === undefined ) {
             this.#ancestorSlots = [];
@@ -246,6 +264,13 @@ export class StaticExtFilteringHostnameDB {
             processList(this.#ancestorSlots[i+0], this.#ancestorSlots[i+1], out);
         }
         return out;
+    }
+
+    #matcherHostnameTest(matcher, hns) {
+        if ( matcher.isRegex === false ) {
+            return hns.includes(matcher.hn);
+        }
+        return hns.some(hn => this.#restrTest(matcher.hn, hn));
     }
 
     #matcherTest(matcher, hn, pn) {
